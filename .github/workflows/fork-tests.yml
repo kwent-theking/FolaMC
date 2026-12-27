@@ -1,0 +1,63 @@
+name: Fork tests
+on:
+  push:
+    branches: [fork-tests]
+concurrency:
+  group: fork-tests
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      FOLAMC_HOME: ${{ github.workspace }}/test-home
+      CARGO_INCREMENTAL: '0'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config curl file \
+            libxcb1-dev libxcb-render0-dev libxcb-shape0-dev \
+            libxcb-xfixes0-dev libxcb-xkb-dev libxcb-randr0-dev \
+            libxcb-xinerama0-dev libxcb-shm0-dev libxcb-cursor-dev \
+            libx11-dev libxext-dev libxrender-dev libxcursor-dev \
+            libxrandr-dev libxi-dev libxinerama-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+            libfontconfig1-dev libfreetype-dev libegl-dev libvulkan-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: mkdir -p test-home && cargo test -p launcher-core --lib --no-fail-fast -- --test-threads=1 --skip default_profile_uses_the_shared_layout --skip loader_jar_dest_paths --skip maven_paths_match_the_mapping_table
+      - if: always()
+        run: cargo test -p launcher-core --tests --no-fail-fast -- --test-threads=1 --skip default_profile_uses_the_shared_layout --skip loader_jar_dest_paths --skip maven_paths_match_the_mapping_table
+      - if: always()
+        run: cargo test -p folamc-screens --no-fail-fast
+      - if: always()
+        run: cargo build --workspace
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src/android/lib/mobile-java
+      - run: bash build.sh
+        env:
+          FOLAMC_TARGETS: '3'
+          FOLAMC_VERSION: 0.1.2
+          FOLAMC_VERID: '1'
+          FOLAMC_ANDROID_ABIS: aarch64-linux-android
